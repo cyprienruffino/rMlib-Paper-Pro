@@ -11,84 +11,27 @@
 namespace rmlib::device {
 
 namespace {
-constexpr auto screen_width = 1404;
-constexpr auto screen_height = 1872;
-
-constexpr auto rm1_touch_width = 767;
-constexpr auto rm1_touch_height = 1023;
-
-constexpr auto wacom_width = 15725;
-constexpr auto wacom_height = 20967;
-
-constexpr auto wacom_transform =
-  Transform{ { { { 0, float(screen_width) / wacom_width },
-                 { -float(screen_height) / wacom_height, 0 } } },
-             { 0, screen_height } };
-
 struct BaseDeviceName : BaseDevice {
   std::string_view name;
 };
 
-using BaseDevices = std::array<BaseDeviceName, 4>;
-
-const BaseDevices rm1_paths = { {
-  // touch
-  { { InputType::MultiTouch,
-      Transform{ { { { -float(screen_width) / rm1_touch_width, 0 },
-                     { 0, -float(screen_height) / rm1_touch_height } } },
-                 { screen_width, screen_height } } },
-    "cyttsp5_mt" },
-
-  // pen
-  { { InputType::Pen, wacom_transform }, "Wacom I2C Digitizer" },
-
-  // keys
-  { { InputType::Power, {} }, "gpio-keys" },
-
-  { { InputType::Keyboard, {} }, "rM_Keyboard" },
-} };
-
-const BaseDevices rm2_paths = { {
-  // touch
-  { { InputType::MultiTouch,
-      Transform{ { { { 1, 0 }, { 0, -1 } } }, { 0, screen_height } } },
-    "pt_mt" },
-
-  // pen
-  { { InputType::Pen, wacom_transform }, "Wacom I2C Digitizer" },
-
-  // keys
-  { { InputType::Power, {} }, "snvs-powerkey" },
-  { { InputType::Keyboard, {} }, "rM_Keyboard" },
-} };
-
 // Touch and pen come from AppLoad (qtfb), only the keys are read directly.
-const BaseDevices rmpp_paths = { {
+const std::array<BaseDeviceName, 2> base_devices = { {
   { { InputType::Power, {} }, "snvs-powerkey" },
   { { InputType::Keyboard, {} }, "rM_Keyboard" },
 } };
-
-const BaseDevices&
-getInputNames(DeviceType type) {
-  switch (type) {
-    case DeviceType::reMarkable1:
-      return rm1_paths;
-    case DeviceType::paperPro:
-    case DeviceType::paperProMove:
-      return rmpp_paths;
-    default:
-    case DeviceType::reMarkable2:
-      return rm2_paths;
-  }
-}
 } // namespace
 
 ErrorOr<DeviceType>
 getDeviceType() {
-#ifdef EMULATE
-  return DeviceType::reMarkable2;
-#else
   static const auto result = []() -> ErrorOr<DeviceType> {
+#ifdef EMULATE
+    // A Paper Pro, or a Move with RMLIB_EMULATE=move
+    const auto* emulated = getenv("RMLIB_EMULATE");
+    return emulated != nullptr && std::string_view(emulated) == "move"
+             ? DeviceType::paperProMove
+             : DeviceType::paperPro;
+#else
     constexpr auto path = "/sys/devices/soc0/machine";
     auto name = TRY(unistdpp::readFile(path));
     if (name.find("Ferrari") != std::string::npos) {
@@ -97,41 +40,32 @@ getDeviceType() {
     if (name.find("Chiappa") != std::string::npos) {
       return DeviceType::paperProMove;
     }
-    if (name.find("2.0") == std::string::npos) {
-      return DeviceType::reMarkable1;
-    }
-    return DeviceType::reMarkable2;
+    return Error::make("Not a reMarkable Paper Pro or Paper Pro Move: " + name);
+#endif
   }();
 
   return result;
-#endif
 }
 
 Size
 getScreenSize(DeviceType type) {
   switch (type) {
-    case DeviceType::paperPro:
-      return { 1620, 2160 };
     case DeviceType::paperProMove:
       return { 954, 1696 };
     default:
-      return { screen_width, screen_height };
+    case DeviceType::paperPro:
+      return { 1620, 2160 };
   }
 }
 
 std::optional<BaseDevice>
 getBaseDevice(std::string_view name) {
-  return getDeviceType()
-    .transform([&](auto devType) -> std::optional<BaseDevice> {
-      for (const auto& device : getInputNames(devType)) {
-        if (!device.name.empty() &&
-            name.find(device.name) != std::string_view::npos) {
-          return device;
-        }
-      }
-      return std::nullopt;
-    })
-    .value_or(std::nullopt);
+  for (const auto& device : base_devices) {
+    if (name.find(device.name) != std::string_view::npos) {
+      return device;
+    }
+  }
+  return std::nullopt;
 }
 
 std::vector<std::string>
@@ -160,35 +94,8 @@ getBatteryInfo() {
 #ifdef EMULATE
   return BatteryInfo{ .percentage = 100, .isCharging = false };
 #else
-  auto type = getDeviceType();
-  if (!type) {
-    return std::nullopt;
-  }
-
-  if (*type == DeviceType::paperPro || *type == DeviceType::paperProMove) {
-    return std::nullopt;
-  }
-
-  const auto* capacityPath =
-    *type == DeviceType::reMarkable1
-      ? "/sys/class/power_supply/bq27441-0/capacity"
-      : "/sys/class/power_supply/max77818_battery/capacity";
-  const auto* statusPath =
-    *type == DeviceType::reMarkable1
-      ? "/sys/class/power_supply/bq27441-0/status"
-      : "/sys/class/power_supply/max77818-charger/status";
-
-  auto capacity = unistdpp::readFile(capacityPath);
-  if (!capacity) {
-    return std::nullopt;
-  }
-
-  auto status = unistdpp::readFile(statusPath);
-
-  return BatteryInfo{
-    .percentage = std::atoi(capacity->c_str()),
-    .isCharging = status && status->find("Charging") != std::string::npos,
-  };
+  // Not read on the Paper Pro family yet
+  return std::nullopt;
 #endif
 }
 

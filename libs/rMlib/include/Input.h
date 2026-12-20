@@ -14,8 +14,8 @@
 #include <unistdpp/poll.h>
 #include <unistdpp/unistdpp.h>
 
-#if defined(EMULATE) && !defined(EMULATE_UINPUT)
-#include "../EmulatedKeyCodes.h"
+#ifdef EMULATE
+#include "EmulatedKeyCodes.h"
 #else
 #include <linux/input-event-codes.h>
 #endif

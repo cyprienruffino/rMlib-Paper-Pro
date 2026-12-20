@@ -11,14 +11,14 @@
 namespace rmlib::device {
 
 // NOLINTNEXTLINE
-enum class DeviceType { reMarkable1, reMarkable2, paperPro, paperProMove };
+enum class DeviceType { paperPro, paperProMove };
 
 /// The screen's size in pixels, portrait.
 Size
 getScreenSize(DeviceType type);
 
-/// \returns The device type on which we're currently running or nullopt if
-/// detection fails.
+/// \returns The device we're running on: a Paper Pro or a Paper Pro Move (in
+/// EMULATE builds, a Paper Pro, or a Move with RMLIB_EMULATE=move).
 ErrorOr<DeviceType>
 getDeviceType();
 
