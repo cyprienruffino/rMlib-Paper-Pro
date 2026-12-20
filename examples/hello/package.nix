@@ -1,4 +1,4 @@
-# The example app, as an AppLoad app's folder: $out/rmlib-hello
+# The example app: $out is its AppLoad app folder
 {
   stdenv,
   cmake,
@@ -19,10 +19,10 @@ stdenv.mkDerivation {
   buildInputs = [ rmlib-paper-pro ];
 
   postInstall = ''
-    app=$out/rmlib-hello
-    mkdir -p $app
-    mv $out/bin/rmlib-hello $app/
+    mv $out/bin/rmlib-hello $out/
     rmdir $out/bin
-    cp ${./external.manifest.json} $app/external.manifest.json
+    cp ${./external.manifest.json} $out/external.manifest.json
   '';
+  # The binary is at the top, which stdenv doesn't strip by default
+  stripDebugList = [ "." ];
 }
