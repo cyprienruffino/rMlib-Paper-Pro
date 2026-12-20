@@ -36,6 +36,9 @@
           rmlib = tablet;
           # The library for this PC, with the SDL emulator
           emulator = pkgs.callPackage ./package.nix { emulate = true; };
+          # An example app, for the tablets
+          hello = (if system == "aarch64-linux" then pkgs else pkgs.pkgsCross.aarch64-multiplatform)
+            .callPackage ./examples/hello/package.nix { rmlib-paper-pro = tablet; };
         }
       );
     };
