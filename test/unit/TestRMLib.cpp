@@ -21,14 +21,6 @@
 
 using namespace rmlib;
 
-// TODO: move somewhere?
-extern bool rmlibDisableWindow;
-
-const auto disable_window_on_start = [] {
-  rmlibDisableWindow = true;
-  return true;
-}();
-
 TEST_CASE("Init Framebuffer", "[rmlib]") {
   auto fb = rmlib::fb::FrameBuffer::open();
   REQUIRE(fb.has_value());
