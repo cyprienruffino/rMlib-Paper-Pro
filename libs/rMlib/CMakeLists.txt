@@ -1,73 +1,48 @@
-project(rMlib)
-
-option(EMULATE "Emulate a rM tablet using SDL" OFF)
-option(EMULATE_UINPUT "Emulate input devices using uinput" OFF)
-option(BUILTIN_FONT "Use builtin noto font instead of system font" ON)
-
 set(RMLIB_SOURCES Device.cpp Canvas.cpp Qtfb.cpp)
-
 if(EMULATE)
-  list(APPEND RMLIB_SOURCES EmulatedFramebuffer.cpp)
+  list(APPEND RMLIB_SOURCES EmulatedFramebuffer.cpp EmulatedInput.cpp)
 else()
-  list(APPEND RMLIB_SOURCES FrameBuffer.cpp)
+  list(APPEND RMLIB_SOURCES FrameBuffer.cpp Input.cpp)
 endif()
 
-if(EMULATE AND NOT EMULATE_UINPUT)
-  list(APPEND RMLIB_SOURCES EmulatedInput.cpp)
-else()
-  list(APPEND RMLIB_SOURCES Input.cpp)
-endif()
-
-add_library(${PROJECT_NAME} STATIC ${RMLIB_SOURCES})
+add_library(rMlib SHARED ${RMLIB_SOURCES} $<TARGET_OBJECTS:thick>
+                         $<TARGET_OBJECTS:stb>)
+set_target_properties(rMlib PROPERTIES VERSION ${PROJECT_VERSION}
+                                       SOVERSION ${PROJECT_VERSION_MAJOR})
 
 target_include_directories(
-  ${PROJECT_NAME}
-  PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include
-  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  rMlib
+  PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/rmlib>
+  PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
+          $<TARGET_PROPERTY:thick,INTERFACE_INCLUDE_DIRECTORIES>
+          $<TARGET_PROPERTY:stb,INTERFACE_INCLUDE_DIRECTORIES>)
 
 target_link_libraries(
-  ${PROJECT_NAME}
-  PRIVATE thick stb
-  PUBLIC utf8cpp tl::expected unistdpp)
-
-# If not emulating, or emulating uinput, link in udev and evdev.
-if(NOT EMULATE OR EMULATE_UINPUT)
-  find_package(PkgConfig REQUIRED)
-  pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
-  target_link_libraries(${PROJECT_NAME} PRIVATE Evdev::Static PkgConfig::UDEV)
-endif()
-
-target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
-
-if(BUILTIN_FONT)
-  target_compile_definitions(${PROJECT_NAME} PRIVATE BUILTIN_FONT)
-  target_link_libraries(${PROJECT_NAME} PRIVATE NotoFont::font)
-endif()
+  rMlib
+  PUBLIC tl::expected unistdpp
+  PRIVATE utf8cpp::utf8cpp)
+target_compile_features(rMlib PUBLIC cxx_std_17)
 
 if(EMULATE)
-
   find_package(SDL2 REQUIRED)
-  if(TARGET SDL2::SDL2)
-    target_link_libraries(${PROJECT_NAME} PUBLIC SDL2::SDL2)
-  else()
-    target_link_libraries(${PROJECT_NAME} PUBLIC ${SDL2_LIBRARIES})
-    target_include_directories(${PROJECT_NAME} PUBLIC ${SDL2_INCLUDE_DIRS})
-  endif()
-  target_link_libraries(${PROJECT_NAME} PUBLIC pthread)
-
-  target_compile_definitions(${PROJECT_NAME} PUBLIC EMULATE)
-  target_compile_definitions(${PROJECT_NAME} PUBLIC EMULATE_SCALE=2)
-
-  if(EMULATE_UINPUT)
-    target_compile_definitions(${PROJECT_NAME} PRIVATE EMULATE_UINPUT)
-  endif()
+  find_package(Threads REQUIRED)
+  # SDL in the public headers too (its key codes): apps build against the
+  # emulator's API
+  target_link_libraries(rMlib PUBLIC SDL2::SDL2 PRIVATE Threads::Threads)
+  target_compile_definitions(rMlib PUBLIC EMULATE EMULATE_SCALE=2)
+else()
+  pkg_check_modules(EVDEV REQUIRED IMPORTED_TARGET libevdev)
+  pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
+  target_link_libraries(rMlib PRIVATE PkgConfig::EVDEV PkgConfig::UDEV)
 endif()
 
-install(
-  TARGETS ${PROJECT_NAME}
-  COMPONENT ${PROJECT_NAME}
-  DESTINATION ${OPT_PREFIX}lib)
-install(
-  DIRECTORY include/
-  COMPONENT ${PROJECT_NAME}
-  DESTINATION ${OPT_PREFIX}include/rmlib)
+if(BUILTIN_FONT)
+  target_compile_definitions(rMlib PRIVATE BUILTIN_FONT)
+  target_include_directories(
+    rMlib PRIVATE $<TARGET_PROPERTY:NotoFont,INTERFACE_INCLUDE_DIRECTORIES>)
+  add_dependencies(rMlib NotoFontHeader)
+endif()
+
+install(TARGETS rMlib EXPORT rMlibTargets)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/rmlib)

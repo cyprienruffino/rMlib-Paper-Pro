@@ -15,7 +15,7 @@ add_custom_command(
   COMMAND ${XXD} -i "${FONT_FILE}" "${FONT_HEADER}"
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 
-add_library(NotoFont INTERFACE "${FONT_HEADER}")
+# The header, generated before rMlib (which includes it) is built
+add_custom_target(NotoFontHeader DEPENDS "${FONT_HEADER}")
+add_library(NotoFont INTERFACE)
 target_include_directories(NotoFont INTERFACE "${BUILD_INCLUDE_DIR}")
-
-add_library(NotoFont::font ALIAS NotoFont)
