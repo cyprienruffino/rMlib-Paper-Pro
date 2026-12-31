@@ -275,7 +275,10 @@ struct QtfbDevice : public InputDeviceBase {
                     ? KeyEvent::Press
                     : KeyEvent::Release;
         ev.keyCode = in.x;
-        ev.source = KeyEvent::Host;
+        ev.source = in.inputType == input_virtual_key_press ||
+                        in.inputType == input_virtual_key_release
+                      ? KeyEvent::HostVirtual
+                      : KeyEvent::Host;
         out.emplace_back(ev);
         break;
       }

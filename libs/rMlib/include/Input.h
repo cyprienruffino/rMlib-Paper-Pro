@@ -62,7 +62,9 @@ struct KeyEvent {
 
   // Device: keyCode is a Linux key (a key's position). Host: a Qt::Key from
   // AppLoad, already turned into a character by xochitl's keyboard layout.
-  enum Source { Device, Host } source = Device;
+  // HostVirtual: a Qt::Key from AppLoad's on-screen keyboard (letters in
+  // upper case, Shift sent as a key of its own).
+  enum Source { Device, Host, HostVirtual } source = Device;
 };
 
 template<typename T>
