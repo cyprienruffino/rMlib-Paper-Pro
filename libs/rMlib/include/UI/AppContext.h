@@ -98,6 +98,17 @@ public:
 
   void stop() { mShouldStop = true; }
 
+  // Suspended, the app neither draws nor gets input: another program has
+  // the window for a while (AppLoad lets several share it). Timers, fds
+  // and state changes go on. Resuming redraws everything, in a clean
+  // refresh.
+  void suspend() { mSuspended = true; }
+  void resume() {
+    mSuspended = false;
+    mResumed = true;
+  }
+  bool isSuspended() const { return mSuspended; }
+
   bool shouldStop() const { return mShouldStop; }
 
   void doLater(Callback fn) { doLaters.emplace_back(std::move(fn)); }
@@ -194,6 +205,40 @@ public:
   RenderObject& getRootRenderObject() { return *rootRO; }
 
   void step() {
+    if (!mSuspended) {
+      drawStep();
+    }
+
+    // Run before waitForInput/checkTimers so a doLater() queued from a
+    // listenFd callback (which runs inside waitForInput, before this step's
+    // own checkTimers) only executes here on the *next* step - i.e. after
+    // that step's draw, not before it.
+    doAllLaters();
+
+    const auto duration = getNextDuration();
+    const auto evsOrError = waitForInput(duration);
+    checkTimers();
+
+    if (!evsOrError.has_value()) {
+      std::cerr << evsOrError.error().msg << std::endl;
+    } else if (!mSuspended) {
+      for (const auto& ev : *evsOrError) {
+        rootRO->handleInput(ev);
+      }
+    }
+
+    rootRO->reset();
+  }
+
+private:
+  void drawStep() {
+    if (mResumed) {
+      // What the other program drew is everywhere: all of it is redrawn
+      mResumed = false;
+      framebuffer.forgetRefreshMode();
+      framebuffer.canvas.set(white);
+      rootRO->markNeedsDraw(true);
+    }
     rootRO->rebuild(*this, nullptr);
     rootRO->layout(rootConstraints);
 
@@ -212,26 +257,6 @@ public:
                        });
       framebuffer.doUpdates(pendingUpdates);
     }
-
-    // Run before waitForInput/checkTimers so a doLater() queued from a
-    // listenFd callback (which runs inside waitForInput, before this step's
-    // own checkTimers) only executes here on the *next* step - i.e. after
-    // that step's draw, not before it.
-    doAllLaters();
-
-    const auto duration = getNextDuration();
-    const auto evsOrError = waitForInput(duration);
-    checkTimers();
-
-    if (!evsOrError.has_value()) {
-      std::cerr << evsOrError.error().msg << std::endl;
-    } else {
-      for (const auto& ev : *evsOrError) {
-        rootRO->handleInput(ev);
-      }
-    }
-
-    rootRO->reset();
   }
 
 protected:
@@ -255,6 +280,8 @@ private:
   std::unordered_map<int, std::shared_ptr<FdEntry>> extraFds;
 
   bool mShouldStop = false;
+  bool mSuspended = false;
+  bool mResumed = false;
 
   std::unique_ptr<RenderObject> rootRO;
   Constraints rootConstraints{};

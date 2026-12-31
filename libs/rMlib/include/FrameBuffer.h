@@ -74,6 +74,10 @@ struct FrameBuffer {
     doUpdate({ location, location + textSize.toPoint() }, waveform, flags);
   }
 
+  // Another client drew in the window meanwhile (and set its own refresh
+  // mode): the next update sends the mode again
+  void forgetRefreshMode() { refreshMode = -1; }
+
   void clear() {
     canvas.set(white);
     doUpdate(canvas.rect(), Waveform::GC16Fast, UpdateFlags::None);
