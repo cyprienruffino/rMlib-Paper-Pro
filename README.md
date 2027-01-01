@@ -2,9 +2,9 @@
 
 rMlib, the C++ library for reMarkable apps from Timothy Werquin's
 [rM2-stuff](https://github.com/timower/rM2-stuff), ported to the reMarkable
-Paper Pro and Paper Pro Move. It's a fork: it supports only the Paper Pro
-family, and it's packaged to be used with
-[reNix](https://github.com/cyprienruffino/reNix).
+Paper Pro and Paper Pro Move, for apps that draw their own screen, like
+[reTerm](https://github.com/cyprienruffino/reTerm). It's a fork: it
+supports only the Paper Pro family.
 
 What it gives an app:
 - **The screen**, through [AppLoad](https://github.com/asivery/rm-appload)'s
@@ -40,16 +40,19 @@ then include `<UI.h>`, `<FrameBuffer.h>`, `<Input.h>`...
 
 ## Building
 
+There are two builds: one for the tablets, and the emulator, for a PC,
+which draws in an SDL window and is the one the unit tests need.
+
 ```sh
+nix build .#emulator    # for this PC; runs the unit tests
 nix build .#rmlib       # for the tablets (cross-compiled on a PC)
-nix build .#emulator    # for this PC, in an SDL window; runs the unit tests
 ```
 
 Without Nix, CMake needs tl-expected, utf8cpp, libevdev and libudev (SDL2
 and Catch2 for the emulator and tests):
 
 ```sh
-cmake -B build -G Ninja -DEMULATE=ON -DBUILD_TESTS=ON
+cmake -B build -G Ninja -DEMULATE=ON -DBUILD_TESTS=ON   # the emulator, with the tests
 cmake --build build && ctest --test-dir build
 ```
 
